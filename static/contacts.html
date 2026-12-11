@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="НЕФОРМАТ — магазин неформальной одежды. Футболки, худи, лонгсливы и кепки в стиле 2007 года.">
+  <title>Контакты | НЕФОРМАТ</title>
+  <link rel="icon" href="images/favicon.svg?v=20261112-2" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="style.css?v=20261129-2">
+  <script src="common.js" defer></script>
+  <script src="navigation.js" defer></script>
+  <script src="script.js?v=20261127-1" defer></script>
+  <script src="reviews.js?v=20261128-3" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+<!-- Общая шапка повторяется на всех страницах. -->
+  <header class="site-header container">
+    <a class="logo" href="index.html"><img src="images/logo.svg" alt="НЕФОРМАТ — на главную" width="430" height="68"></a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню НЕФОРМАТ" aria-expanded="false" aria-controls="main-menu">
+      <img src="images/logo.svg" alt="" width="430" height="68">
+      <span class="menu-toggle-icon" aria-hidden="true"></span>
+    </button>
+    <nav id="main-menu" aria-label="Основное меню">
+        <a href="index.html">Главная</a>
+        <a href="catalog.html">Каталог</a>
+        <a href="cart.html">Корзина <span id="cart-badge"></span></a>
+        <a href="contacts.html" aria-current="page">Контакты</a>
+      <a href="admin.html" id="admin-link" hidden>Управление</a>
+      <a href="account.html" id="account-link">Войти</a>
+</nav>
+  </header>
+  <div class="checker" aria-hidden="true"></div>
+  <p id="site-status" class="container status" role="alert" hidden></p>
+  <main id="main" class="container">
+    <p class="eyebrow">На одной волне</p><h1>Контакты</h1>
+    <div class="contacts-grid">
+      <section aria-labelledby="find-us"><h2 id="find-us">Где нас искать</h2>
+        <address>Адрес: г. СПБ, Лиговский прспект, д. 50<br>Телефон: +7 (000) 000-00-07<br>Email: liga@voenmeh.2222</address>
+        <h3>Режим работы</h3><p>Пн–пт: 12:00–21:00<br>Сб–вс: 13:00–20:00</p>
+      </section>
+      <section class="info-panel" aria-labelledby="feedback-title"><h2 id="feedback-title">Написать нам</h2>
+        <form method="post" id="feedback-form" novalidate>
+          <fieldset><legend>Обратная связь</legend>
+            <label for="name">Имя</label><input id="name" name="name" type="text" autocomplete="name" placeholder="Как к тебе обращаться" minlength="2" maxlength="50" aria-describedby="name-error" required>
+            <p id="name-error" class="field-error"></p>
+            <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" aria-describedby="email-error" required>
+            <p id="email-error" class="field-error"></p>
+            <label for="topic">Тема</label><select id="topic" name="topic"><option>Подбор размера</option><option>Вопрос о товаре</option><option>Другое</option></select>
+            <label for="message">Сообщение</label><textarea id="message" name="message" rows="5" placeholder="Твой вопрос" minlength="10" maxlength="1000" aria-describedby="message-error" required></textarea>
+            <p id="message-error" class="field-error"></p>
+            <button type="submit" disabled>Отправить обращение</button>
+            <p id="feedback-status" class="status" role="status"></p>
+          </fieldset>
+        </form>
+      </section>
+    </div>
+    <section id="telegram-reviews" class="contacts-reviews" aria-labelledby="reviews-heading">
+      <div class="section-heading">
+        <h2 id="reviews-heading">Отзывы</h2>
+        <a id="reviews-join" class="review-join" target="_blank" rel="noopener noreferrer" hidden>Оставить отзыв</a>
+      </div>
+      <div id="reviews-list" class="reviews-grid"></div>
+      <p id="reviews-status" class="status" role="status"></p>
+    </section>
+  </main>
+  <div class="checker" aria-hidden="true"></div>
+  <footer class="site-footer container">
+    <p><strong>НЕФОРМАТ</strong><br>Не вписывайся.</p>
+    <a href="contacts.html">Написать нам</a>
+  </footer>
+</body>
+</html>

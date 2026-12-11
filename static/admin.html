@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="НЕФОРМАТ — магазин одежды для себя">
+  <title>Управление | НЕФОРМАТ</title>
+  <link rel="icon" href="images/favicon.svg?v=20261112-2" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="style.css?v=20261129-2">
+  <script src="common.js" defer></script>
+  <script src="navigation.js" defer></script>
+  <script src="script.js?v=20261127-1" defer></script>
+  <script src="admin.js?v=20261128-1" defer></script>
+  <script src="track-admin.js?v=20261127-1" defer></script>
+  <script src="reviews.js" defer></script>
+</head>
+<body class="admin-page">
+  <a class="skip-link" href="#main">К содержимому</a>
+<!-- Общая шапка повторяется на всех страницах. -->
+  <header class="site-header container">
+    <a class="logo" href="index.html"><img src="images/logo.svg" alt="НЕФОРМАТ — на главную" width="430" height="68"></a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню НЕФОРМАТ" aria-expanded="false" aria-controls="main-menu">
+      <img src="images/logo.svg" alt="" width="430" height="68">
+      <span class="menu-toggle-icon" aria-hidden="true"></span>
+    </button>
+    <nav id="main-menu" aria-label="Основное меню">
+        <a href="index.html">Главная</a>
+        <a href="catalog.html">Каталог</a>
+        <a href="cart.html">Корзина <span id="cart-badge"></span></a>
+        <a href="contacts.html">Контакты</a>
+      <a href="admin.html" id="admin-link" hidden>Управление</a>
+      <a href="account.html" id="account-link">Войти</a>
+</nav>
+  </header>
+  <div class="checker" aria-hidden="true"></div>
+  <p id="site-status" class="container status" role="alert" hidden></p>
+  <main id="main" class="container">
+    <h1>Управление магазином</h1>
+    <p id="admin-status" role="status" class="status"></p>
+    <div id="admin-content" hidden>
+      <nav class="admin-section-nav" aria-label="Разделы управления">
+        <a href="#product-editor-panel">Товар</a><a href="#assortment-panel">Ассортимент</a><a href="#featured-panel">Любимые вещи</a><a href="#music-panel">Музыка</a><a href="#orders-panel">Заказы</a><a href="#messages-panel">Обращения</a><a href="#review-moderation">Отзывы</a>
+      </nav>
+      <section id="product-editor-panel" class="info-panel admin-panel" tabindex="0" aria-labelledby="editor-title"><h2 id="editor-title">Добавить товар</h2>
+        <form method="post" id="product-editor">
+          <div class="contacts-grid"><div>
+            <label for="edit-name">Название</label><input id="edit-name" name="name" minlength="2" maxlength="150" required>
+            <label for="category-choice">Категория</label><select id="category-choice" name="category_choice" required><option value="">Выбери категорию</option><option value="new">＋ Создать новую</option></select>
+            <label id="new-category-label" for="edit-category" hidden>Новая категория</label><input id="edit-category" name="category" minlength="2" maxlength="60" placeholder="Название новой категории" hidden disabled>
+            <label for="edit-price">Цена, ₽</label><input id="edit-price" name="price" type="number" min="0.01" max="10000000" step="0.01" required>
+            <label for="edit-sizes">Размеры через запятую</label><input id="edit-sizes" name="sizes" maxlength="800" required>
+            <label for="edit-material">Состав, если известен</label><input id="edit-material" name="material" maxlength="300">
+          </div><div>
+            <label for="edit-description">Описание</label><textarea id="edit-description" name="description" rows="4" minlength="5" maxlength="3000" required></textarea>
+            <label for="edit-care">Уход, если известен</label><textarea id="edit-care" name="care" rows="2" maxlength="500"></textarea>
+            <label for="edit-chart">Мерки (необязательно): размер; обхват от; обхват до, см</label><textarea id="edit-chart" name="chart" rows="3" placeholder="M; 94; 101"></textarea>
+            <p class="note">По одной строке на размер. Заполняй только по проверенным меркам изделия.</p>
+          </div></div>
+          <label class="checkbox-label"><input type="checkbox" name="active" checked>Показывать в каталоге</label>
+          <label class="checkbox-label"><input type="checkbox" name="in_stock" checked>В наличии — можно добавить в корзину и заказать</label>
+          <label for="edit-images">Добавить фотографии — JPEG, PNG, WebP, до 8 МБ каждая</label><input id="edit-images" type="file" name="files" accept="image/jpeg,image/png,image/webp" multiple>
+          <p class="note">Не более 12 фото. Первое — обложка; список можно менять до сохранения.</p>
+          <button type="button" id="upload-images">Загрузить выбранные фото</button><div id="editor-images" class="gallery-thumbs"></div>
+          <button type="submit" disabled>Сохранить товар</button> <button type="button" class="secondary" id="new-product">Новый товар</button>
+          <p id="editor-status" class="status" role="status"></p>
+        </form>
+      </section>
+      <section class="section admin-panel" tabindex="0" id="assortment-panel" aria-labelledby="assortment-heading"><h2 id="assortment-heading">Ассортимент</h2><div class="admin-products-toolbar">
+          <div><label for="admin-product-search">Найти товар по названию, категории или номеру</label><input id="admin-product-search" type="search" placeholder="Название, категория или номер товара"></div>
+          <div class="admin-pagination"><button id="admin-products-prev" type="button" class="secondary">Назад</button><label for="admin-products-page">Страница</label><select id="admin-products-page"></select><button id="admin-products-next" type="button" class="secondary">Дальше</button></div>
+        </div>
+        <p id="admin-products-count" class="note admin-results-count" role="status"></p>
+        <div id="admin-products" class="admin-list" tabindex="0" aria-label="Список товаров"></div></section>
+      <section class="section info-panel admin-panel admin-music-panel" tabindex="0" id="music-panel" aria-labelledby="track-editor-heading">
+        <h2 id="track-editor-heading">Музыка НЕФОРМАТ FM</h2>
+        <h3 id="track-editor-title">Добавить трек</h3>
+        <form id="track-editor" method="post">
+          <div class="contacts-grid"><div>
+            <label for="track-title">Название трека</label><input id="track-title" name="title" maxlength="150" required>
+            <label for="track-artist">Исполнитель</label><input id="track-artist" name="artist" maxlength="100">
+            <label for="track-product">Вещь для кнопки «Подобрать шмотку под трек»</label><select id="track-product" name="product_id" required><option value="">Выбери вещь</option></select>
+          </div><div>
+            <label for="track-audio">Аудиофайл — MP3, OGG или WAV, до 25 МБ</label><input id="track-audio" type="file" name="audio" accept=".mp3,.ogg,.wav" required>
+            <p id="track-audio-note" class="note">Загрузи трек. При редактировании файл можно оставить прежним.</p>
+            <label for="track-cover">Обложка — JPEG, PNG или WebP, до 8 МБ</label><input id="track-cover" type="file" name="cover" accept="image/jpeg,image/png,image/webp">
+            <div class="editor-image"><img id="track-cover-preview" alt="Обложка трека" width="140" height="140" hidden></div>
+            <button id="track-clear-cover" type="button" class="secondary" disabled>Убрать обложку</button>
+          </div></div>
+          <button type="submit" disabled>Сохранить трек</button> <button id="track-new" type="button" class="secondary">Новый трек</button>
+          <p id="track-editor-status" class="status" role="status"></p>
+        </form>
+        <div class="section-heading"><h3>Плейлист</h3><button type="button" id="tracks-refresh" class="secondary">Обновить список треков</button></div>
+        <div id="admin-tracks" class="admin-list" tabindex="0" aria-label="Плейлист"></div>
+      </section>
+      <section class="section admin-panel" tabindex="0" id="orders-panel" aria-labelledby="orders-heading"><h2 id="orders-heading">Заказы</h2><div id="admin-orders" class="admin-list" tabindex="0" aria-label="Список заказов"></div></section>
+      <section id="featured-panel" class="section admin-panel" aria-labelledby="featured-heading">
+        <h2 id="featured-heading">Любимые вещи</h2>
+        <label for="featured-search">Поиск товаров для главной</label>
+        <input id="featured-search" type="search" placeholder="Название или категория">
+        <div id="featured-list" class="admin-list"></div>
+        <p id="featured-count" class="note"></p>
+        <button id="save-featured" type="button" disabled>Сохранить подборку</button>
+        <p id="featured-status" class="status" role="status"></p>
+      </section>
+      <section id="review-moderation" class="section admin-panel" aria-labelledby="reviews-admin-heading">
+        <h2 id="reviews-admin-heading">Отзывы из Telegram</h2>
+        <button id="reviews-sync" type="button" class="secondary" disabled>Загрузить из Telegram</button>
+        <p id="reviews-admin-status" class="status" role="status"></p>
+        <div id="reviews-admin-list" class="admin-list" tabindex="0" aria-label="Отзывы"></div>
+      </section>
+      <section class="section admin-panel" tabindex="0" id="messages-panel" aria-labelledby="messages-heading"><h2 id="messages-heading">Обращения</h2><div id="admin-messages" class="admin-list" tabindex="0" aria-label="Список обращений"></div></section>
+    </div>
+  </main>
+  <div class="checker" aria-hidden="true"></div>
+  <footer class="site-footer container">
+    <p><strong>НЕФОРМАТ</strong><br>Не вписывайся.</p>
+    <a href="contacts.html">Написать нам</a>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="НЕФОРМАТ — магазин неформальной одежды. Футболки, худи, лонгсливы и кепки в стиле 2007 года.">
+  <title>Товар | НЕФОРМАТ</title>
+  <link rel="icon" href="images/favicon.svg?v=20261112-2" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="style.css?v=20261129-2">
+  <script src="common.js" defer></script>
+  <script src="navigation.js" defer></script>
+  <script src="script.js?v=20261127-1" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+<!-- Общая шапка повторяется на всех страницах. -->
+  <header class="site-header container">
+    <a class="logo" href="index.html"><img src="images/logo.svg" alt="НЕФОРМАТ — на главную" width="430" height="68"></a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Открыть меню НЕФОРМАТ" aria-expanded="false" aria-controls="main-menu">
+      <img src="images/logo.svg" alt="" width="430" height="68">
+      <span class="menu-toggle-icon" aria-hidden="true"></span>
+    </button>
+    <nav id="main-menu" aria-label="Основное меню">
+        <a href="index.html">Главная</a>
+        <a href="catalog.html">Каталог</a>
+        <a href="cart.html">Корзина <span id="cart-badge"></span></a>
+        <a href="contacts.html">Контакты</a>
+      <a href="admin.html" id="admin-link" hidden>Управление</a>
+      <a href="account.html" id="account-link">Войти</a>
+</nav>
+  </header>
+  <div class="checker" aria-hidden="true"></div>
+  <p id="site-status" class="container status" role="alert" hidden></p>
+  <main id="main" class="container">
+    <p class="breadcrumbs"><a href="index.html">Главная</a> / <a href="catalog.html">Каталог</a> / <span id="product-category"></span></p>
+    <section class="product-detail" aria-labelledby="product-title">
+      <div class="product-gallery"><figure class="detail-image"><img id="product-image" alt="Изображение товара" width="960" height="1280"></figure><div id="gallery-thumbs" class="gallery-thumbs" aria-label="Фотографии товара"></div></div>
+      <div>
+        <p class="eyebrow" id="product-code"></p>
+        <h1 id="product-title">Товар</h1>
+        <p class="detail-price" id="product-price"></p>
+        <p id="product-stock" class="sold-out" hidden>Sold out</p>
+        <p id="product-description"></p>
+        <dl class="specs"><dt id="material-label">Состав</dt><dd id="product-material"></dd><dt>Размеры</dt><dd id="product-sizes"></dd></dl>
+        <a class="button secondary" href="#sizes">Подобрать размер</a>
+        <form method="post" id="add-cart-form">
+          <label for="product-size">Размер</label><select id="product-size" name="size" required></select>
+          <label for="quantity">Количество</label><div class="number-control quantity-control"><input id="quantity" name="quantity" type="number" min="1" max="99" step="1" value="1" required><div class="number-buttons"><button type="button" data-step-target="quantity" data-step="1" aria-label="Увеличить количество">▲</button><button type="button" data-step-target="quantity" data-step="-1" aria-label="Уменьшить количество">▼</button></div></div>
+          <button type="submit" disabled>Добавить в корзину</button><p id="add-cart-status" class="status" role="status"></p>
+        </form>
+      </div>
+    </section>
+    <section class="info-panel" id="sizes" aria-labelledby="sizes-title">
+      <h2 id="sizes-title">Как выбрать размер</h2>
+      <p id="size-guide"></p>
+      <form method="post" id="size-form" class="size-form" hidden>
+        <label for="measurement" id="measurement-label">Обхват, см</label>
+        <div class="number-control">
+          <input id="measurement" name="measurement" type="number" min="1" max="250" step="0.1" inputmode="decimal" required>
+          <div class="number-buttons">
+            <button type="button" data-step-target="measurement" data-step="1" aria-label="Увеличить обхват">▲</button>
+            <button type="button" data-step-target="measurement" data-step="-1" aria-label="Уменьшить обхват">▼</button>
+          </div>
+        </div>
+        <button type="submit" disabled>Подобрать размер</button>
+        <p id="size-result" class="status" role="status"></p>
+      </form>
+<table id="size-table" hidden><caption>Таблица соответствия размеров</caption><thead><tr><th scope="col">Размер</th><th scope="col">Обхват от, см</th><th scope="col">До, см</th></tr></thead><tbody id="size-rows"></tbody></table>
+      <p class="note" id="size-note"></p>
+    </section>
+    <section class="section" id="care-section" aria-labelledby="care"><h2 id="care">Уход за вещью</h2><p id="product-care"></p><a href="catalog.html">← Назад к каталогу</a></section>
+  </main>
+  <div class="checker" aria-hidden="true"></div>
+  <footer class="site-footer container">
+    <p><strong>НЕФОРМАТ</strong><br>Не вписывайся.</p>
+    <a href="contacts.html">Написать нам</a>
+  </footer>
+</body>
+</html>

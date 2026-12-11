@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>НЕФОРМАТ</title>
+  <link rel="icon" href="images/favicon.svg?v=20261112-2" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="style.css?v=20261129-2">
+  <script src="common.js" defer></script>
+  <script src="navigation.js" defer></script>
+  <script src="player.js?v=20261129-1" defer></script>
+</head>
+<body class="shop-shell">
+  <div class="top-line fm-bar" id="music-player" role="region" aria-label="НЕФОРМАТ FM">
+    <strong class="fm-brand">НЕФОРМАТ FM</strong>
+    <div class="music-art" aria-hidden="true"><div class="music-disc"><span>NF</span></div><img id="music-cover" class="music-cover" width="24" height="24" alt="" hidden></div>
+    <div class="music-now" aria-live="polite"><span id="music-title">Загружаем плейлист…</span><span id="music-artist"></span></div>
+    <div class="music-controls">
+      <button id="music-previous" type="button" aria-label="Предыдущий трек" title="Предыдущий трек" disabled>←</button>
+      <button id="music-play" type="button" aria-label="Включить музыку" title="Включить музыку" class="music-play-toggle" disabled></button>
+      <button id="music-next" type="button" aria-label="Следующий трек" title="Следующий трек" disabled>→</button>
+    </div>
+    <div class="music-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="music-volume"><label for="music-volume">Громкость</label><input id="music-volume" class="music-range" aria-label="Громкость" type="range" min="0" max="100" step="1" value="60" disabled></div>
+    <a id="music-outfit" class="music-outfit" aria-disabled="true" tabindex="-1">Подобрать шмотку под трек</a>
+    <span id="music-status" class="fm-status" role="status"></span>
+  </div>
+  <audio id="music-audio" preload="metadata"></audio>
+  <iframe id="shop-frame" class="shop-frame" title="Раздел магазина НЕФОРМАТ"></iframe>
+</body>
+</html>

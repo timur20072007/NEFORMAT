@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+data/
+.idea/
+*.pyc
+
+.local/
+
+tools/
+.env

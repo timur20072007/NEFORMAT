@@ -1,0 +1,13 @@
+**
+!requirements.txt
+!app.py
+!audio_files.py
+!db.py
+!manage.py
+!schemas.py
+!security.py
+!telegram_reviews.py
+!static/
+!static/**
+!seed/
+!seed/**

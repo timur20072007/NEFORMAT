@@ -1,0 +1,27 @@
+// Только алгоритм очереди: браузерный плеер проверяется отдельно через интерфейс.
+const assert = require('node:assert/strict');
+const { ShuffleQueue } = require('../static/player.js');
+const songs = [{ id: 1 }, { id: 2 }, { id: 3 }];
+const starts = [0, .45, .99].map(random => new ShuffleQueue(songs, () => random).next().id);
+assert.equal(new Set(starts).size, songs.length, 'every track can be the randomly selected first song');
+const queue = new ShuffleQueue(songs, () => 0.42);
+const cycle = [queue.next(), queue.next(), queue.next()];
+assert.equal(new Set(cycle.map(song => song.id)).size, 3);
+const next = queue.next();
+assert.notEqual(next.id, cycle[2].id, 'no immediate repeat across cycles');
+assert.equal(queue.previous(), cycle[2]);
+assert.equal(queue.next(), next, 'forward returns to the same listening history');
+const nextCycle = [next, queue.next(), queue.next()];
+assert.equal(new Set(nextCycle.map(song => song.id)).size, 3);
+const empty = new ShuffleQueue([]);
+assert.equal(empty.next(), null); assert.equal(empty.previous(), null);
+const single = new ShuffleQueue([songs[0]]);
+assert.equal(single.previous(), null);
+assert.equal(single.next(), songs[0]); assert.equal(single.next(), songs[0]);
+assert.equal(single.previous(), songs[0]);
+const continued = new ShuffleQueue(songs, () => .42, songs[1]);
+assert.equal(continued.history[continued.position], songs[1]);
+const remaining = [continued.next(), continued.next()];
+assert.equal(new Set(remaining.map(song => song.id)).size, 2);
+assert.ok(remaining.every(song => song.id !== songs[1].id));
+console.log('PASS: shuffle cycles, history forward/back, no immediate repeat, zero/one track.');

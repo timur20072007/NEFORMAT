@@ -1,0 +1,105 @@
+[
+  {
+    "slug": "fur-hat",
+    "name": "Шапка меховая",
+    "price": 3888,
+    "currency": "RUB",
+    "category": "Головные уборы",
+    "sizes": [
+      "onesize"
+    ],
+    "description": "Объёмная меховая шапка с ушками и длинными боковыми деталями. Чёрно-бежевый ворс добавляет фактуру и делает её заметным акцентом в образе с худи, футболкой или верхней одеждой.",
+    "material": null,
+    "size_measurements": null,
+    "care": null,
+    "cover": "images/fur-hat/fur-hat-5.png",
+    "images": [
+      "images/fur-hat/fur-hat-1.png",
+      "images/fur-hat/fur-hat-2.png",
+      "images/fur-hat/fur-hat-3.png",
+      "images/fur-hat/fur-hat-4.png",
+      "images/fur-hat/fur-hat-5.png"
+    ]
+  },
+  {
+    "slug": "vintage-leather-jacket",
+    "name": "Винтажная кожаная куртка",
+    "price": 17777,
+    "currency": "RUB",
+    "category": "Куртки",
+    "sizes": [
+      "XL"
+    ],
+    "description": "Винтажная куртка из натуральной фактурной кожи, сшитая мастером на заказ около 30 лет назад. Коричневые оттенки, выразительные швы и карманы на молниях подчёркивают её характер. Для образов с винтажным настроением.",
+    "material": "Натуральная кожа",
+    "size_measurements": null,
+    "care": null,
+    "cover": "images/vintage-leather-jacket/vintage-leather-jacket-2.png",
+    "images": [
+      "images/vintage-leather-jacket/vintage-leather-jacket-1.png",
+      "images/vintage-leather-jacket/vintage-leather-jacket-2.png",
+      "images/vintage-leather-jacket/vintage-leather-jacket-3.png",
+      "images/vintage-leather-jacket/vintage-leather-jacket-4.png"
+    ]
+  },
+  {
+    "slug": "pink-purple-studded-belt",
+    "name": "Ремень",
+    "price": 920,
+    "currency": "RUB",
+    "category": "Ремни",
+    "sizes": [
+      "onesize"
+    ],
+    "description": "Чёрный ремень с тремя рядами розовых и фиолетовых пирамидальных заклёпок. Металлическая пряжка и отверстия позволяют регулировать посадку. Яркий акцент для образов в духе альтернативной сцены 2000-х.",
+    "material": null,
+    "size_measurements": null,
+    "care": null,
+    "cover": "images/pink-purple-studded-belt/pink-purple-studded-belt-1.png",
+    "images": [
+      "images/pink-purple-studded-belt/pink-purple-studded-belt-1.png",
+      "images/pink-purple-studded-belt/pink-purple-studded-belt-2.png"
+    ]
+  },
+  {
+    "slug": "lonsdale-tank-top",
+    "name": "Майка Lonsdale",
+    "price": 3044,
+    "currency": "RUB",
+    "category": "Майки",
+    "sizes": [
+      "XXL"
+    ],
+    "description": "отличный элемент гардероба если ты ровный пацанчик с района, питбайк всегда заведен, а газява льется рекой",
+    "material": null,
+    "size_measurements": null,
+    "care": null,
+    "cover": "images/lonsdale-tank-top/lonsdale-tank-top-2.png",
+    "images": [
+      "images/lonsdale-tank-top/lonsdale-tank-top-1.png",
+      "images/lonsdale-tank-top/lonsdale-tank-top-2.png",
+      "images/lonsdale-tank-top/lonsdale-tank-top-3.png",
+      "images/lonsdale-tank-top/lonsdale-tank-top-4.png"
+    ]
+  },
+  {
+    "slug": "goth-money-records-tee",
+    "name": "Футболка Goth Money Records",
+    "price": 1755,
+    "currency": "RUB",
+    "category": "Футболки",
+    "sizes": [
+      "рэперский"
+    ],
+    "description": "элемент исключительно для настоящих мазафакеров, если твои штанишки узковаты, в сторону этой вещицы даже не смотри",
+    "material": null,
+    "size_measurements": null,
+    "care": null,
+    "cover": "images/goth-money-records-tee/goth-money-records-tee-1.png",
+    "images": [
+      "images/goth-money-records-tee/goth-money-records-tee-1.png",
+      "images/goth-money-records-tee/goth-money-records-tee-2.png"
+    ],
+    "status": "ready"
+  }
+]
