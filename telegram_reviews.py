@@ -50,8 +50,8 @@ async def poll_reviews():
 def list_reviews(admin=False):
     with connect() as con:
         rows = con.execute("""
-            SELECT id, body, posted_at, url, approved FROM telegram_reviews
-            WHERE approved = 1 OR ? = 1 ORDER BY posted_at DESC, id DESC LIMIT 100
+            SELECT uid AS id, body, posted_at, url, approved FROM telegram_reviews
+            WHERE approved = 1 OR ? = 1 ORDER BY posted_at DESC, telegram_reviews.id DESC LIMIT 100
         """, (admin,))
         return {"items": [dict(row) for row in rows],
                 "group_url": "https://t.me/" + group_name() if group_name() else "",
@@ -111,7 +111,7 @@ def sync_reviews():
 
 def moderate_review(review_id, approved):
     with connect() as con:
-        changed = con.execute("UPDATE telegram_reviews SET approved=? WHERE id=?", (approved, review_id))
+        changed = con.execute("UPDATE telegram_reviews SET approved=? WHERE uid=?", (approved, review_id))
         if not changed.rowcount:
             raise HTTPException(404, "Отзыв не найден")
     return {"ok": True}

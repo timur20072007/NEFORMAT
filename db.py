@@ -4,6 +4,7 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("NEFORMAT_DATA_DIR", ROOT / "data")).resolve()
@@ -81,6 +82,7 @@ def initialize():
         );
         CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
+        con.execute("BEGIN IMMEDIATE")
         # Обновляем существующую базу без удаления аккаунтов, товаров и заказов.
         product_columns = {row["name"] for row in con.execute("PRAGMA table_info(products)")}
         if "in_stock" not in product_columns:
@@ -89,6 +91,7 @@ def initialize():
         for column in ("telegram", "vk"):
             if column not in order_columns:
                 con.execute(f"ALTER TABLE orders ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        initialize_uids(con)
         # Метка предотвращает повторное добавление, даже если администратор скроет все вещи.
         if not con.execute("SELECT 1 FROM settings WHERE key='seeded'").fetchone():
             for item in json.loads((ROOT / "seed/products.json").read_text(encoding="utf-8")):
@@ -103,3 +106,44 @@ def initialize():
                     json.dumps(item["sizes"], ensure_ascii=False), json.dumps(images),
                 ))
             con.execute("INSERT INTO settings VALUES ('seeded','yes')")
+
+
+
+def initialize_uids(con):
+    # Имена таблиц заданы в коде. UID создаётся один раз; внутренние ключи не меняются.
+    for table in ("users", "products", "orders", "tracks", "messages", "telegram_reviews"):
+        columns = {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}
+        if "uid" not in columns:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN uid TEXT")
+        existing = con.execute(f"SELECT id FROM {table} WHERE uid IS NULL").fetchall()
+        con.executemany(f"UPDATE {table} SET uid=? WHERE id=?",
+                        [(str(uuid4()), row["id"]) for row in existing])
+        con.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {table}_uid ON {table}(uid)")
+        con.execute(f"""CREATE TRIGGER IF NOT EXISTS {table}_assign_uid
+            AFTER INSERT ON {table} WHEN NEW.uid IS NULL
+            BEGIN
+                UPDATE {table} SET uid=lower(
+                    hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||
+                    substr(hex(randomblob(2)), 2) || '-' ||
+                    substr('89ab', (random() & 3) + 1, 1) ||
+                    substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6))
+                ) WHERE id=NEW.id;
+            END""")
+
+    if con.execute("SELECT 1 FROM settings WHERE key='uid_migration_v1'").fetchone():
+        return
+    ids = {row["id"]: row["uid"] for row in con.execute("SELECT id, uid FROM products")}
+    featured = con.execute("SELECT value FROM settings WHERE key='featured_products'").fetchone()
+    if featured:
+        selected = [ids.get(item) if isinstance(item, int) else item
+                    for item in json.loads(featured["value"])]
+        con.execute("UPDATE settings SET value=? WHERE key='featured_products'",
+                    (json.dumps([item for item in selected if item is not None]),))
+    for order in con.execute("SELECT id, items FROM orders").fetchall():
+        items = json.loads(order["items"])
+        for item in items:
+            if isinstance(item.get("id"), int):
+                item["id"] = ids.get(item["id"])
+        con.execute("UPDATE orders SET items=? WHERE id=?",
+                    (json.dumps(items, ensure_ascii=False), order["id"]))
+    con.execute("INSERT INTO settings VALUES ('uid_migration_v1', 'yes')")

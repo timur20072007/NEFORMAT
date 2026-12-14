@@ -3,7 +3,7 @@ import re
 from decimal import Decimal
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, UUID4, field_validator, model_validator
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True)]
 
@@ -13,7 +13,7 @@ class Input(BaseModel):
 
 
 class FeaturedProducts(Input):
-    ids: list[int] = Field(max_length=1000)
+    ids: list[UUID4] = Field(max_length=1000)
 
 
 class Credentials(Input):
@@ -75,12 +75,12 @@ class TrackInput(Input):
     artist: Text = Field(default="", max_length=100)
     audio_url: str = Field(pattern=r"^/uploads/[a-f0-9]{32}\.(mp3|ogg|wav)$")
     cover: str = Field(default="", max_length=300)
-    product_id: int = Field(gt=0, strict=True)
+    product_id: UUID4
     version: int | None = Field(default=None, ge=1)
 
 
 class CartInput(Input):
-    product_id: int = Field(gt=0, strict=True)
+    product_id: UUID4
     size: Text = Field(min_length=1, max_length=40)
     quantity: int = Field(ge=1, le=99, strict=True)
 
@@ -140,3 +140,157 @@ class Feedback(Input):
 
 class OrderStatus(Input):
     status: Literal["Новый", "Подтверждён", "Отправлен", "Завершён", "Отменён"]
+
+
+
+class UserResponse(BaseModel):
+    id: UUID4
+    name: str
+    email: str
+    is_admin: bool
+
+
+class SessionResponse(BaseModel):
+    user: UserResponse | None
+    csrf: str | None
+
+
+class ProductResponse(BaseModel):
+    id: UUID4
+    name: str
+    category: str
+    price: float
+    price_cents: int
+    description: str
+    material: str
+    care: str
+    sizes: list[str]
+    images: list[str]
+    size_chart: list[SizeRange]
+    image: str
+    alt: str
+    active: bool
+    in_stock: bool
+    version: int
+
+
+class FeaturedResponse(BaseModel):
+    featured_ids: list[UUID4]
+
+
+class CatalogResponse(FeaturedResponse):
+    items: list[ProductResponse]
+
+
+class CartItemResponse(ProductResponse):
+    size: str
+    quantity: int
+    available: bool
+    subtotal_cents: int
+
+
+class CartResponse(BaseModel):
+    items: list[CartItemResponse]
+    total_cents: int
+    count: int
+    revision: str
+
+
+class OrderItemResponse(BaseModel):
+    id: UUID4 | None = None
+    name: str
+    size: str
+    quantity: int
+    price_cents: int
+    image: str
+
+
+class OrderResponse(BaseModel):
+    id: UUID4
+    recipient: str
+    phone: str
+    address: str
+    telegram: str
+    vk: str
+    comment: str
+    items: list[OrderItemResponse]
+    total_cents: int
+    status: str
+    created_at: str
+
+
+class OrdersResponse(BaseModel):
+    items: list[OrderResponse]
+
+
+class FeedbackResponse(BaseModel):
+    id: UUID4
+    message: str
+
+
+class MessageResponse(BaseModel):
+    id: UUID4
+    name: str
+    email: str
+    topic: str
+    message: str
+    created_at: str
+
+
+class MessagesResponse(BaseModel):
+    items: list[MessageResponse]
+
+
+class PublicTrackResponse(BaseModel):
+    id: UUID4
+    title: str
+    artist: str
+    audio_url: str
+    cover: str
+    product_id: UUID4
+    product_active: bool
+    active: bool
+    version: int
+
+
+class TrackResponse(PublicTrackResponse):
+    product_name: str
+
+
+class PublicTracksResponse(BaseModel):
+    items: list[PublicTrackResponse]
+
+
+class TracksResponse(BaseModel):
+    items: list[TrackResponse]
+
+
+class ReviewResponse(BaseModel):
+    id: UUID4
+    body: str
+    posted_at: int
+    url: str
+    approved: bool
+
+
+class ReviewsResponse(BaseModel):
+    items: list[ReviewResponse]
+    group_url: str
+    configured: bool
+
+
+class ReviewSyncResponse(BaseModel):
+    count: int
+    more: bool
+
+
+class SuccessResponse(BaseModel):
+    ok: bool
+
+
+class ImagesResponse(BaseModel):
+    images: list[str]
+
+
+class AudioResponse(BaseModel):
+    audio_url: str

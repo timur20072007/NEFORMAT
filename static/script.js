@@ -135,9 +135,12 @@ function initCatalog() {
 
 async function initProduct() {
   if (!document.querySelector("#product-title")) return;
-  const id = Number(new URLSearchParams(location.search).get("id") || appState.products[0]?.id);
+  const id = new URLSearchParams(location.search).get("id") || appState.products[0]?.id;
+  if (!id) {
+    document.querySelector("main").replaceChildren(element("h1", "Товар не выбран"), link("Вернуться в каталог", "catalog.html")); return;
+  }
   let product;
-  try { product = await api("/api/products/" + id); }
+  try { product = await api("/api/products/" + encodeURIComponent(id)); }
   catch (error) { document.querySelector("main").replaceChildren(element("h1", "Товар недоступен"), element("p", error.message), link("Вернуться в каталог", "catalog.html")); return; }
   document.title = product.name + " | НЕФОРМАТ";
   for (const [key, value] of Object.entries({ "product-title": product.name, "product-category": product.category,
@@ -291,7 +294,10 @@ async function initAccount() {
   }
   function afterLogin() {
     const next = new URLSearchParams(location.search).get("next");
-    navigateShopPage(next && (/^product\.html\?id=\d+$/.test(next) || next === "cart.html") ? next : "account.html", true);
+    const route = next && shopUrl(next);
+    const target = route && new URL(route, location.href);
+    const allowed = target && ["/catalog.html", "/product.html", "/cart.html"].includes(target.pathname);
+    navigateShopPage(allowed ? route : "account.html", true);
   }
   onSubmit(login, async () => { const result = await api("/api/login", "POST", Object.fromEntries(new FormData(login))); Object.assign(appState, result); afterLogin(); });
   const register = document.querySelector("#register-form");
@@ -339,19 +345,33 @@ async function startSite() {
   initMobileMenu();
   try {
     const accountPage = !!document.querySelector("#login-form");
-    const [catalog, auth] = await Promise.all([accountPage ? Promise.resolve({ items: [] }) : api("/api/products"), api("/api/me")]);
-    appState.products = catalog.items;
-    appState.featuredIds = catalog.featured_ids;
+    /** @type {SessionResponse} */
+    const auth = await api("/api/me");
     Object.assign(appState, auth);
+    const page = location.pathname.split("/").pop();
+    if (!appState.user && ["catalog.html", "product.html"].includes(page)) {
+      const next = new URL(location.href);
+      next.searchParams.delete("_content");
+      navigateShopPage("account.html?next=" + encodeURIComponent(page + next.search + next.hash));
+      return true;
+    }
+    if (appState.user && (page === "catalog.html" || document.querySelector("[data-featured]") ||
+        (page === "product.html" && !new URLSearchParams(location.search).has("id")))) {
+      /** @type {CatalogResponse} */
+      const catalog = await api("/api/products");
+      appState.products = catalog.items;
+      appState.featuredIds = catalog.featured_ids;
+    }
     if (appState.user) {
       text("account-link", appState.user.name);
       document.querySelector("#admin-link").hidden = !appState.user.is_admin;
-      if (!accountPage) updateBadge(await api("/api/cart"));
+      if (!accountPage && page !== "cart.html") api("/api/cart").then(updateBadge).catch(() => {});
     }
     if (accountPage) {
       await Promise.all([initAccount(), appState.user ? api("/api/cart").then(updateBadge) : Promise.resolve()]);
     } else {
       initCatalog(); await initProduct(); await renderCart(); initCheckout(); initFeedback();
+      if (page === "catalog.html" || page === "product.html") document.querySelector("main").hidden = false;
     }
     document.dispatchEvent(new Event('neformat-ready'));
     return true;

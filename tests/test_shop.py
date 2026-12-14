@@ -9,6 +9,7 @@ import unittest
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from uuid import UUID, uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -24,6 +25,55 @@ from security import attempts
 
 
 class ShopTests(unittest.TestCase):
+    def test_catalog_requires_session_and_rejects_non_uuid(self):
+        self.assertEqual(self.client.get("/api/products").status_code, 401)
+        self.assertEqual(self.client.get("/api/products/" + self.product_uid()).status_code, 401)
+        buyer = self.user()
+        catalog = buyer.get("/api/products").json()
+        first = catalog["items"][0]["id"]
+        self.assertEqual(UUID(first).version, 4)
+        self.assertEqual(buyer.get("/api/products/" + first).json()["id"], first)
+        self.assertEqual(buyer.get("/api/products/1").status_code, 422)
+        self.assertEqual(buyer.get("/api/products/" + str(uuid4())).status_code, 404)
+        self.assertEqual(buyer.post("/api/cart", json={"product_id": 1, "size": "onesize", "quantity": 1}).status_code, 422)
+        self.assertEqual(buyer.get("/api/admin/products").status_code, 403)
+
+    def test_legacy_numeric_rows_get_stable_public_uids(self):
+        buyer, admin = self.user(), self.admin()
+        item = {"product_id": self.product_uid(), "size": "onesize", "quantity": 1}
+        buyer.post("/api/cart", json=item)
+        order = buyer.post("/api/orders", json=self.checkout_data(buyer, 388800)).json()
+        buyer.post("/api/cart", json=item)
+        audio = self.upload_test_audio(admin)
+        result = admin.post("/api/admin/tracks", json={"title": "Test", "audio_url": audio, "product_id": item["product_id"]})
+        self.assertEqual(result.status_code, 201, result.text)
+        with connect() as con:
+            snapshot = order["items"]
+            snapshot[0]["id"] = 1
+            con.execute("UPDATE orders SET items=?", (json.dumps(snapshot),))
+            con.execute("DELETE FROM settings WHERE key='uid_migration_v1'")
+            con.execute("INSERT INTO settings VALUES ('featured_products', '[1]')")
+            for table in ("users", "products", "orders", "tracks", "messages", "telegram_reviews"):
+                con.execute(f"DROP TRIGGER {table}_assign_uid")
+                con.execute(f"DROP INDEX {table}_uid")
+                con.execute(f"ALTER TABLE {table} DROP COLUMN uid")
+        initialize()
+        migrated_uid = self.product_uid()
+        initialize()
+        self.assertEqual(UUID(migrated_uid).version, 4)
+        self.assertEqual(self.product_uid(), migrated_uid)
+        self.assertEqual(buyer.get("/api/products").json()["featured_ids"], [migrated_uid])
+        self.assertEqual(buyer.get("/api/cart").json()["items"][0]["id"], migrated_uid)
+        self.assertEqual(buyer.get("/api/orders").json()["items"][0]["items"][0]["id"], migrated_uid)
+        self.assertEqual(self.client.get("/api/tracks").json()["items"][0]["product_id"], migrated_uid)
+
+    def test_api_describes_request_and_response_models(self):
+        schema = self.client.get("/openapi.json").json()
+        cart = schema["paths"]["/api/cart"]["post"]
+        self.assertIn("CartInput", cart["requestBody"]["content"]["application/json"]["schema"]["$ref"])
+        self.assertIn("CartResponse", cart["responses"]["200"]["content"]["application/json"]["schema"]["$ref"])
+        self.assertEqual(schema["components"]["schemas"]["CartInput"]["properties"]["product_id"]["format"], "uuid4")
+
     @classmethod
     def setUpClass(cls):
         cls.client = TestClient(app)
@@ -60,6 +110,10 @@ class ShopTests(unittest.TestCase):
         client.headers["X-CSRF-Token"] = result.json()["csrf"]
         return client
 
+    def product_uid(self, key=1):
+        with connect() as con:
+            return con.execute("SELECT uid FROM products WHERE id=?", (key,)).fetchone()["uid"]
+
     def checkout_data(self, user, total, key="test-order-key-0001"):
         return {"request_key": key, "recipient": "Тестовый покупатель", "phone": "+7 999 123-45-67",
                 "telegram": "https://t.me/test_user", "vk": "https://vk.com/test_user", "comment": "Тест", "expected_total": total,
@@ -84,20 +138,20 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(user.get("/api/admin/tracks").status_code, 403)
         audio_url = self.upload_test_audio(admin)
         data = {"title": "Test track", "artist": "Test artist", "audio_url": audio_url,
-                "cover": "/images/fur-hat/fur-hat-5.png", "product_id": 1}
+                "cover": "/images/fur-hat/fur-hat-5.png", "product_id": self.product_uid(1)}
         self.assertEqual(user.post("/api/admin/tracks", json=data).status_code, 403)
         self.assertEqual(admin.post("/api/admin/tracks", json=data, headers={"X-CSRF-Token": "bad"}).status_code, 403)
         result = admin.post("/api/admin/tracks", json=data)
         self.assertEqual(result.status_code, 201, result.text)
         track = result.json()
         public = self.client.get("/api/tracks").json()["items"][0]
-        self.assertEqual(public["product_id"], 1)
-        self.assertEqual(public["product_name"], "Шапка меховая")
-        changed = admin.put("/api/admin/tracks/" + str(track["id"]), json={**data, "product_id": 3, "version": track["version"]})
+        self.assertEqual(public["product_id"], self.product_uid())
+        self.assertNotIn("product_name", public)
+        changed = admin.put("/api/admin/tracks/" + str(track["id"]), json={**data, "product_id": self.product_uid(3), "version": track["version"]})
         self.assertEqual(changed.status_code, 200, changed.text)
-        self.assertEqual(self.client.get("/api/tracks").json()["items"][0]["product_id"], 3)
+        self.assertEqual(self.client.get("/api/tracks").json()["items"][0]["product_id"], self.product_uid(3))
         self.assertEqual(admin.put("/api/admin/tracks/" + str(track["id"]), json={**data, "version": track["version"]}).status_code, 409)
-        admin.delete("/api/admin/products/3")
+        admin.delete("/api/admin/products/" + self.product_uid(3))
         self.assertEqual(self.client.get("/api/tracks").json()["items"], [])
         self.assertEqual(len(admin.get("/api/admin/tracks").json()["items"]), 1)
         self.assertEqual(admin.delete("/api/admin/tracks/" + str(track["id"])).status_code, 200)
@@ -113,7 +167,7 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(response.status_code, 206)
         self.assertEqual(len(response.content), 16)
         self.assertEqual(response.headers["content-type"], "audio/wav")
-        data = {"title": "Track", "audio_url": audio_url, "product_id": 1}
+        data = {"title": "Track", "audio_url": audio_url, "product_id": self.product_uid(1)}
         for update in [{"product_id": 99999}, {"audio_url": "/uploads/../../app.py"},
                        {"audio_url": "https://other.example/song.mp3"}, {"cover": "/uploads/missing.webp"}]:
             result = admin.post("/api/admin/tracks", json={**data, **update})
@@ -124,34 +178,34 @@ class ShopTests(unittest.TestCase):
 
     def test_sold_out_visible_but_cannot_be_added_or_ordered(self):
         user, admin = self.user(), self.admin()
-        item = {"product_id": 1, "size": "onesize", "quantity": 1}
+        item = {"product_id": self.product_uid(1), "size": "onesize", "quantity": 1}
         user.post("/api/cart", json=item)
         stale_order = self.checkout_data(user, 388800)
         product = admin.get("/api/admin/products").json()["items"][0]
         fields = ("name", "category", "price", "description", "material", "care", "sizes", "images", "size_chart", "active", "in_stock", "version")
         update = {key: product[key] for key in fields}
-        changed = admin.put("/api/admin/products/1", json={**update, "in_stock": False})
+        changed = admin.put("/api/admin/products/" + self.product_uid(1), json={**update, "in_stock": False})
         self.assertEqual(changed.status_code, 200, changed.text)
         self.assertFalse(changed.json()["in_stock"])
-        public = self.client.get("/api/products").json()["items"]
+        public = user.get("/api/products").json()["items"]
         self.assertEqual(len(public), 5)
         self.assertFalse(public[0]["in_stock"])
-        self.assertEqual(self.client.get("/api/products/1").status_code, 200)
+        self.assertEqual(user.get("/api/products/" + self.product_uid(1)).status_code, 200)
         self.assertEqual(user.post("/api/cart", json=item).status_code, 409)
         self.assertEqual(user.put("/api/cart", json={**item, "quantity": 2}).status_code, 409)
         self.assertFalse(user.get("/api/cart").json()["items"][0]["available"])
         self.assertEqual(user.post("/api/orders", json=stale_order).status_code, 409)
         self.assertEqual(user.post("/api/orders", json=self.checkout_data(user, 388800)).status_code, 409)
         self.assertEqual(user.get("/api/orders").json()["items"], [])
-        self.assertEqual(user.delete("/api/cart/1?size=onesize").json()["count"], 0)
-        restored = admin.put("/api/admin/products/1", json={**update, "version": changed.json()["version"], "in_stock": True})
+        self.assertEqual(user.delete("/api/cart/" + self.product_uid(1) + "?size=onesize").json()["count"], 0)
+        restored = admin.put("/api/admin/products/" + self.product_uid(1), json={**update, "version": changed.json()["version"], "in_stock": True})
         self.assertEqual(restored.status_code, 200, restored.text)
         self.assertEqual(user.post("/api/cart", json=item).status_code, 200)
         self.assertEqual(user.post("/api/orders", json=self.checkout_data(user, 388800)).status_code, 201)
 
     def test_checkout_social_links_validation_and_storage(self):
         user = self.user()
-        item = {"product_id": 1, "size": "onesize", "quantity": 1}
+        item = {"product_id": self.product_uid(1), "size": "onesize", "quantity": 1}
         user.post("/api/cart", json=item)
         data = self.checkout_data(user, 388800)
         invalid = [
@@ -181,17 +235,17 @@ class ShopTests(unittest.TestCase):
 
     def test_existing_database_migration_preserves_data(self):
         user = self.user()
-        user.post("/api/cart", json={"product_id": 1, "size": "onesize", "quantity": 1})
+        user.post("/api/cart", json={"product_id": self.product_uid(1), "size": "onesize", "quantity": 1})
         order = user.post("/api/orders", json=self.checkout_data(user, 388800)).json()
         with connect() as con:
-            con.execute("UPDATE orders SET address='Старый адрес, дом 1' WHERE id=?", (order["id"],))
+            con.execute("UPDATE orders SET address='Старый адрес, дом 1' WHERE uid=?", (order["id"],))
             con.execute("ALTER TABLE products DROP COLUMN in_stock")
             con.execute("ALTER TABLE orders DROP COLUMN telegram")
             con.execute("ALTER TABLE orders DROP COLUMN vk")
         initialize()
         initialize()
         self.assertIsNotNone(user.get("/api/me").json()["user"])
-        products = self.client.get("/api/products").json()["items"]
+        products = user.get("/api/products").json()["items"]
         self.assertEqual(len(products), 5)
         self.assertTrue(all(product["in_stock"] for product in products))
         saved = user.get("/api/orders").json()["items"][0]
@@ -200,7 +254,7 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(saved["vk"], "")
 
     def test_seed_images_and_static_boundary(self):
-        items = self.client.get("/api/products").json()["items"]
+        items = self.user().get("/api/products").json()["items"]
         self.assertEqual(len(items), 5)
         self.assertEqual([item["price"] for item in items], [3888, 17777, 920, 3044, 1755])
         self.assertEqual(items[-1]["sizes"], ["рэперский"])
@@ -251,7 +305,7 @@ class ShopTests(unittest.TestCase):
         self.assertTrue(stored.startswith("pbkdf2_sha256$"))
         self.assertNotIn("test-password", stored)
         self.assertEqual(user.get("/api/admin/products").status_code, 403)
-        payload = {"product_id": 1, "size": "onesize", "quantity": 1}
+        payload = {"product_id": self.product_uid(1), "size": "onesize", "quantity": 1}
         self.assertEqual(user.post("/api/cart", json=payload, headers={"X-CSRF-Token": "bad"}).status_code, 403)
         self.assertEqual(user.post("/api/cart", json=payload, headers={"Origin": "https://other.example"}).status_code, 403)
         cookie = user.cookies.get("neformat_session")
@@ -264,7 +318,7 @@ class ShopTests(unittest.TestCase):
 
     def test_cart_isolation_changes_sizes_and_limits(self):
         first, second = self.user(), self.user("second@example.com")
-        item = {"product_id": 1, "size": "onesize", "quantity": 2}
+        item = {"product_id": self.product_uid(1), "size": "onesize", "quantity": 2}
         self.assertEqual(first.post("/api/cart", json=item).json()["count"], 2)
         self.assertEqual(first.post("/api/cart", json=item).json()["count"], 4)
         self.assertEqual(second.get("/api/cart").json()["count"], 0)
@@ -273,11 +327,11 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(first.post("/api/cart", json={**item, "quantity": 100}).status_code, 422)
         self.assertEqual(first.post("/api/cart", json={**item, "quantity": -1}).status_code, 422)
         self.assertEqual(first.post("/api/cart", json={**item, "price": 1}).status_code, 422)
-        self.assertEqual(first.delete("/api/cart/1?size=onesize").json()["count"], 0)
+        self.assertEqual(first.delete("/api/cart/" + self.product_uid(1) + "?size=onesize").json()["count"], 0)
 
     def test_order_snapshot_idempotency_and_price_check(self):
         user, admin = self.user(), self.admin()
-        user.post("/api/cart", json={"product_id": 1, "size": "onesize", "quantity": 2})
+        user.post("/api/cart", json={"product_id": self.product_uid(1), "size": "onesize", "quantity": 2})
         self.assertEqual(user.post("/api/orders", json=self.checkout_data(user, 1)).status_code, 409)
         data = self.checkout_data(user, 777600)
         first = user.post("/api/orders", json=data)
@@ -287,7 +341,7 @@ class ShopTests(unittest.TestCase):
         product = admin.get("/api/admin/products").json()["items"][0]
         update = {key: product[key] for key in ("name", "category", "price", "description", "material", "care", "sizes", "images", "size_chart", "active", "version")}
         update["price"] = "9999"
-        self.assertEqual(admin.put("/api/admin/products/1", json=update).status_code, 200)
+        self.assertEqual(admin.put("/api/admin/products/" + self.product_uid(1), json=update).status_code, 200)
         saved = user.get("/api/orders").json()["items"]
         self.assertEqual(len(saved), 1)
         self.assertEqual(saved[0]["items"][0]["price_cents"], 388800)
@@ -295,11 +349,11 @@ class ShopTests(unittest.TestCase):
 
     def test_hidden_product_cannot_be_ordered(self):
         user, admin = self.user(), self.admin()
-        user.post("/api/cart", json={"product_id": 1, "size": "onesize", "quantity": 1})
-        admin.delete("/api/admin/products/1")
+        user.post("/api/cart", json={"product_id": self.product_uid(1), "size": "onesize", "quantity": 1})
+        admin.delete("/api/admin/products/" + self.product_uid(1))
         self.assertEqual(user.post("/api/orders", json=self.checkout_data(user, 388800)).status_code, 409)
         self.assertFalse(user.get("/api/cart").json()["items"][0]["available"])
-        self.assertEqual(user.delete("/api/cart/1?size=onesize").json()["count"], 0)
+        self.assertEqual(user.delete("/api/cart/" + self.product_uid(1) + "?size=onesize").json()["count"], 0)
 
     def test_admin_product_crud_and_versions(self):
         admin = self.admin(); data = self.product_data()
@@ -311,7 +365,7 @@ class ShopTests(unittest.TestCase):
         self.assertEqual(changed.status_code, 200, changed.text)
         self.assertEqual(admin.put(path, json={**data, "version": product["version"]}).status_code, 409)
         self.assertEqual(admin.delete(path).status_code, 200)
-        self.assertEqual(self.client.get("/api/products/" + str(product["id"])).status_code, 404)
+        self.assertEqual(admin.get("/api/products/" + str(product["id"])).status_code, 404)
         self.assertEqual(admin.post("/api/admin/products", json={**data, "images": ["/images/../../app.py"]}).status_code, 400)
         self.assertEqual(admin.post("/api/admin/products", json={**data, "sizes": ["M"], "size_chart": [{"size": "XL", "minimum": 90, "maximum": 95}]}).status_code, 422)
 
@@ -335,7 +389,7 @@ class ShopTests(unittest.TestCase):
 
     def test_parallel_cart_and_checkout(self):
         user = self.user()
-        item = {"product_id": 1, "size": "onesize", "quantity": 1}
+        item = {"product_id": self.product_uid(1), "size": "onesize", "quantity": 1}
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = list(pool.map(lambda _: user.post("/api/cart", json=item).status_code, range(4)))
         self.assertEqual(results, [200] * 4)
@@ -350,14 +404,14 @@ class ShopTests(unittest.TestCase):
         for product in admin.get("/api/admin/products").json()["items"]:
             admin.delete("/api/admin/products/" + str(product["id"]))
         initialize()
-        self.assertEqual(self.client.get("/api/products").json()["items"], [])
+        self.assertEqual(admin.get("/api/products").json()["items"], [])
 
     def test_same_total_different_cart_requires_new_confirmation(self):
         user, admin = self.user(), self.admin()
-        user.post('/api/cart', json={'product_id':1,'size':'onesize','quantity':1})
+        user.post('/api/cart', json={'product_id':self.product_uid(1),'size':'onesize','quantity':1})
         old_confirmation = self.checkout_data(user,388800)
         other = admin.post('/api/admin/products',json={**self.product_data(),'price':'3888'}).json()
-        user.delete('/api/cart/1?size=onesize')
+        user.delete('/api/cart/' + self.product_uid(1) + '?size=onesize')
         user.post('/api/cart',json={'product_id':other['id'],'size':'onesize','quantity':1})
         self.assertEqual(user.get('/api/cart').json()['total_cents'],388800)
         self.assertEqual(user.post('/api/orders',json=old_confirmation).status_code,409)

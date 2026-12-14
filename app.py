@@ -10,7 +10,7 @@ import time
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import UUID4
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, UploadFile
 from fastapi.exception_handlers import http_exception_handler
@@ -23,7 +23,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from db import ROOT, UPLOADS, connect, initialize
 from audio_files import audio_extension
 from telegram_reviews import configured as telegram_configured, list_reviews, moderate_review, poll_reviews, sync_reviews
-from schemas import CartInput, Checkout, Credentials, FeaturedProducts, Feedback, OrderStatus, ProductInput, Registration, TrackInput
+from schemas import (
+    AudioResponse, CartResponse, CatalogResponse, FeaturedResponse, FeedbackResponse, ImagesResponse,
+    MessagesResponse, OrderResponse, OrdersResponse, ProductResponse, PublicTracksResponse, ReviewsResponse,
+    ReviewSyncResponse, SessionResponse, SuccessResponse, TrackResponse, TracksResponse,
+)
+from schemas import CartInput, Checkout, Credentials, FeaturedProducts, Feedback, Input, OrderStatus, ProductInput, Registration, TrackInput
 from security import allow_attempt, hash_password, token_hash, verify_password
 
 STATIC = ROOT / "static"
@@ -132,7 +137,7 @@ async def validation_error(request, exc):
 
 
 def public_user(row):
-    return {key: row[key] for key in ("id", "name", "email", "is_admin")}
+    return {"id": row["uid"], "name": row["name"], "email": row["email"], "is_admin": bool(row["is_admin"])}
 
 
 def session(request):
@@ -140,7 +145,7 @@ def session(request):
     if not token:
         return None
     with connect() as con:
-        row = con.execute("""SELECT u.id,u.name,u.email,u.is_admin,s.csrf FROM sessions s
+        row = con.execute("""SELECT u.id,u.uid,u.name,u.email,u.is_admin,s.csrf FROM sessions s
             JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires>?""",
             (token_hash(token), int(time.time()))).fetchone()
     return dict(row) if row else None
@@ -150,7 +155,7 @@ def require_user(request: Request):
     user = session(request)
     if not user:
         raise HTTPException(401, "Войдите в аккаунт")
-    if request.method not in ("GET", "HEAD") and not secrets.compare_digest(request.headers.get("X-CSRF-Token", ""), user["csrf"]):
+    if request.method not in ("GET", "HEAD") and not secrets.compare_digest(request.headers.get("X-CSRF-Token", "").encode(), user["csrf"].encode()):
         raise HTTPException(403, "Обновите страницу и повторите действие")
     return user
 
@@ -179,13 +184,13 @@ def new_session(con, user, response, request):
     return {"user": public_user(user), "csrf": csrf}
 
 
-@app.get("/api/me")
+@app.get("/api/me", response_model=SessionResponse)
 def me(request: Request):
     user = session(request)
     return {"user": public_user(user), "csrf": user["csrf"]} if user else {"user": None, "csrf": None}
 
 
-@app.post("/api/register", status_code=201)
+@app.post("/api/register", status_code=201, response_model=SessionResponse)
 def register(data: Registration, request: Request, response: Response):
     limit(request, "register", 8)
     password = hash_password(data.password)
@@ -198,7 +203,7 @@ def register(data: Registration, request: Request, response: Response):
         return new_session(con, user, response, request)
 
 
-@app.post("/api/login")
+@app.post("/api/login", response_model=SessionResponse)
 def login(data: Credentials, request: Request, response: Response):
     limit(request, "login")
     with connect() as con:
@@ -208,7 +213,7 @@ def login(data: Credentials, request: Request, response: Response):
         return new_session(con, user, response, request)
 
 
-@app.post("/api/logout")
+@app.post("/api/logout", response_model=SuccessResponse)
 def logout(request: Request, response: Response, user=Depends(require_user)):
     with connect() as con:
         con.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash(request.cookies[COOKIE]),))
@@ -218,6 +223,7 @@ def logout(request: Request, response: Response, user=Depends(require_user)):
 
 def product_json(row):
     result = dict(row)
+    result["id"] = result.pop("uid")
     for key in ("sizes", "images", "size_chart"):
         result[key] = json.loads(result[key])
     result["price"] = result["price_cents"] / 100
@@ -236,17 +242,17 @@ def featured_ids(con, active_ids):
     return [item_id for item_id in json.loads(setting["value"]) if item_id in available]
 
 
-@app.get("/api/products")
-def products():
+@app.get("/api/products", response_model=CatalogResponse)
+def products(user=Depends(require_user)):
     with connect() as con:
         items = [product_json(row) for row in con.execute("SELECT * FROM products WHERE active=1 ORDER BY id")]
         return {"items": items, "featured_ids": featured_ids(con, [item["id"] for item in items])}
 
 
-@app.get("/api/products/{product_id}")
-def product(product_id: int):
+@app.get("/api/products/{product_id}", response_model=ProductResponse)
+def product(product_id: UUID4, user=Depends(require_user)):
     with connect() as con:
-        row = con.execute("SELECT * FROM products WHERE id=? AND active=1", (product_id,)).fetchone()
+        row = con.execute("SELECT * FROM products WHERE uid=? AND active=1", (str(product_id),)).fetchone()
         if not row:
             raise HTTPException(404, "Товар не найден или скрыт из продажи")
         return product_json(row)
@@ -266,7 +272,7 @@ def cart_json(con, user_id):
             "count": sum(item["quantity"] for item in items), "revision": revision}
 
 
-@app.get("/api/cart")
+@app.get("/api/cart", response_model=CartResponse)
 def cart(user=Depends(require_user)):
     with connect() as con:
         return cart_json(con, user["id"])
@@ -275,43 +281,45 @@ def cart(user=Depends(require_user)):
 def save_cart(data, user_id, adding):
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
-        row = con.execute("SELECT * FROM products WHERE id=? AND active=1", (data.product_id,)).fetchone()
+        row = con.execute("SELECT * FROM products WHERE uid=? AND active=1", (str(data.product_id),)).fetchone()
         if not row or not row["in_stock"] or data.size not in json.loads(row["sizes"]):
             raise HTTPException(409, "Товар или выбранный размер сейчас недоступен")
+        product_key = row["id"]
         old = con.execute("SELECT quantity FROM cart WHERE user_id=? AND product_id=? AND size=?",
-                          (user_id, data.product_id, data.size)).fetchone()
+                          (user_id, product_key, data.size)).fetchone()
         quantity = data.quantity + (old["quantity"] if adding and old else 0)
         if quantity > 99:
             raise HTTPException(400, "Не более 99 вещей одного размера в позиции")
         con.execute("""INSERT INTO cart VALUES (?,?,?,?) ON CONFLICT(user_id,product_id,size)
-            DO UPDATE SET quantity=excluded.quantity""", (user_id, data.product_id, data.size, quantity))
+            DO UPDATE SET quantity=excluded.quantity""", (user_id, product_key, data.size, quantity))
         return cart_json(con, user_id)
 
 
-@app.post("/api/cart")
+@app.post("/api/cart", response_model=CartResponse)
 def add_cart(data: CartInput, user=Depends(require_user)):
     return save_cart(data, user["id"], adding=True)
 
 
-@app.put("/api/cart")
+@app.put("/api/cart", response_model=CartResponse)
 def update_cart(data: CartInput, user=Depends(require_user)):
     return save_cart(data, user["id"], adding=False)
 
 
-@app.delete("/api/cart/{product_id}")
-def remove_cart(product_id: int, size: str = Query(min_length=1, max_length=40), user=Depends(require_user)):
+@app.delete("/api/cart/{product_id}", response_model=CartResponse)
+def remove_cart(product_id: UUID4, size: str = Query(min_length=1, max_length=40), user=Depends(require_user)):
     with connect() as con:
-        con.execute("DELETE FROM cart WHERE user_id=? AND product_id=? AND size=?", (user["id"], product_id, size))
+        con.execute("DELETE FROM cart WHERE user_id=? AND product_id=(SELECT id FROM products WHERE uid=?) AND size=?", (user["id"], str(product_id), size))
         return cart_json(con, user["id"])
 
 
 def order_json(row):
     result = dict(row)
+    result["id"] = result.pop("uid")
     result["items"] = json.loads(result["items"])
     return result
 
 
-@app.post("/api/orders", status_code=201)
+@app.post("/api/orders", status_code=201, response_model=OrderResponse)
 def checkout(data: Checkout, user=Depends(require_user)):
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -333,18 +341,19 @@ def checkout(data: Checkout, user=Depends(require_user)):
         return order_json(con.execute("SELECT * FROM orders WHERE id=?", (cursor.lastrowid,)).fetchone())
 
 
-@app.get("/api/orders")
+@app.get("/api/orders", response_model=OrdersResponse)
 def orders(user=Depends(require_user)):
     with connect() as con:
         return {"items": [order_json(row) for row in con.execute("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC", (user["id"],))]}
 
 
-@app.post("/api/messages", status_code=201)
+@app.post("/api/messages", status_code=201, response_model=FeedbackResponse)
 def feedback(data: Feedback, request: Request):
     limit(request, "feedback", 5)
     with connect() as con:
         cursor = con.execute("INSERT INTO messages(name,email,topic,message) VALUES (?,?,?,?)", (data.name, data.email, data.topic, data.message))
-        return {"id": cursor.lastrowid, "message": "Обращение получено магазином"}
+        uid = con.execute("SELECT uid FROM messages WHERE id=?", (cursor.lastrowid,)).fetchone()["uid"]
+        return {"id": uid, "message": "Обращение получено магазином"}
 
 
 def validate_images(images):
@@ -358,19 +367,19 @@ def validate_images(images):
             raise HTTPException(400, "Фотография не найдена")
 
 
-@app.get("/api/admin/products")
+@app.get("/api/admin/products", response_model=CatalogResponse)
 def admin_products(user=Depends(require_admin)):
     with connect() as con:
         items = [product_json(row) for row in con.execute("SELECT * FROM products ORDER BY id")]
         return {"items": items, "featured_ids": featured_ids(con, [item["id"] for item in items if item["active"]])}
 
 
-@app.put("/api/admin/featured")
+@app.put("/api/admin/featured", response_model=FeaturedResponse)
 def save_featured(data: FeaturedProducts, user=Depends(require_admin)):
-    ids = list(dict.fromkeys(data.ids))
+    ids = list(dict.fromkeys(map(str, data.ids)))
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
-        active = {row["id"] for row in con.execute("SELECT id FROM products WHERE active=1")}
+        active = {row["uid"] for row in con.execute("SELECT uid FROM products WHERE active=1")}
         if any(item_id not in active for item_id in ids):
             raise HTTPException(409, "Один из товаров скрыт или недоступен. Обновите страницу.")
         con.execute("""
@@ -387,7 +396,7 @@ def product_values(data):
             json.dumps([row.model_dump() for row in data.size_chart]), int(data.active), int(data.in_stock))
 
 
-@app.post("/api/admin/products", status_code=201)
+@app.post("/api/admin/products", status_code=201, response_model=ProductResponse)
 def create_product(data: ProductInput, user=Depends(require_admin)):
     values = product_values(data)
     with connect() as con:
@@ -396,27 +405,27 @@ def create_product(data: ProductInput, user=Depends(require_admin)):
         return product_json(con.execute("SELECT * FROM products WHERE id=?", (cursor.lastrowid,)).fetchone())
 
 
-@app.put("/api/admin/products/{product_id}")
-def edit_product(product_id: int, data: ProductInput, user=Depends(require_admin)):
+@app.put("/api/admin/products/{product_id}", response_model=ProductResponse)
+def edit_product(product_id: UUID4, data: ProductInput, user=Depends(require_admin)):
     values = product_values(data)
     with connect() as con:
         changed = con.execute("""UPDATE products SET name=?,category=?,price_cents=?,description=?,material=?,care=?,sizes=?,images=?,size_chart=?,active=?,in_stock=?,version=version+1
-            WHERE id=? AND version=?""", values + (product_id, data.version))
+            WHERE uid=? AND version=?""", values + (str(product_id), data.version))
         if not changed.rowcount:
             raise HTTPException(409, "Товар уже изменён. Заново откройте его для редактирования")
-        return product_json(con.execute("SELECT * FROM products WHERE id=?", (product_id,)).fetchone())
+        return product_json(con.execute("SELECT * FROM products WHERE uid=?", (str(product_id),)).fetchone())
 
 
-@app.delete("/api/admin/products/{product_id}")
-def hide_product(product_id: int, user=Depends(require_admin)):
+@app.delete("/api/admin/products/{product_id}", response_model=SuccessResponse)
+def hide_product(product_id: UUID4, user=Depends(require_admin)):
     with connect() as con:
-        changed = con.execute("UPDATE products SET active=0,version=version+1 WHERE id=?", (product_id,))
+        changed = con.execute("UPDATE products SET active=0,version=version+1 WHERE uid=?", (str(product_id),))
         if not changed.rowcount:
             raise HTTPException(404, "Товар не найден")
         return {"ok": True}
 
 
-@app.post("/api/admin/images", status_code=201)
+@app.post("/api/admin/images", status_code=201, response_model=ImagesResponse)
 def upload_images(files: list[UploadFile], user=Depends(require_admin)):
     if not 1 <= len(files) <= 12:
         raise HTTPException(400, "Выберите от 1 до 12 фотографий")
@@ -448,44 +457,46 @@ def upload_images(files: list[UploadFile], user=Depends(require_admin)):
     return {"images": ["/uploads/" + path.name for path in created]}
 
 
-@app.get("/api/admin/orders")
+@app.get("/api/admin/orders", response_model=OrdersResponse)
 def admin_orders(user=Depends(require_admin)):
     with connect() as con:
         return {"items": [order_json(row) for row in con.execute("SELECT * FROM orders ORDER BY id DESC")]}
 
 
-@app.put("/api/admin/orders/{order_id}")
-def update_status(order_id: int, data: OrderStatus, user=Depends(require_admin)):
+@app.put("/api/admin/orders/{order_id}", response_model=SuccessResponse)
+def update_status(order_id: UUID4, data: OrderStatus, user=Depends(require_admin)):
     with connect() as con:
-        if not con.execute("UPDATE orders SET status=? WHERE id=?", (data.status, order_id)).rowcount:
+        if not con.execute("UPDATE orders SET status=? WHERE uid=?", (data.status, str(order_id))).rowcount:
             raise HTTPException(404, "Заказ не найден")
         return {"ok": True}
 
 
-@app.get("/api/admin/messages")
+@app.get("/api/admin/messages", response_model=MessagesResponse)
 def admin_messages(user=Depends(require_admin)):
     with connect() as con:
-        return {"items": [dict(row) for row in con.execute("SELECT * FROM messages ORDER BY id DESC")]}
+        return {"items": [dict(row) for row in con.execute("SELECT uid AS id, name, email, topic, message, created_at FROM messages ORDER BY messages.id DESC")]}
 
 
-TRACK_QUERY = """SELECT t.*,p.name AS product_name,p.active AS product_active
+TRACK_QUERY = """SELECT t.uid AS id,t.title,t.artist,t.audio_url,t.cover,t.version,t.active,
+    p.uid AS product_id,p.name AS product_name,p.active AS product_active
     FROM tracks t JOIN products p ON p.id=t.product_id WHERE t.active=1"""
 
 
-@app.get("/api/tracks")
+@app.get("/api/tracks", response_model=PublicTracksResponse)
 def tracks():
     with connect() as con:
         return {"items": [dict(row) for row in con.execute(TRACK_QUERY + " AND p.active=1 ORDER BY t.id")]}
 
 
-@app.get("/api/admin/tracks")
+@app.get("/api/admin/tracks", response_model=TracksResponse)
 def admin_tracks(user=Depends(require_admin)):
     with connect() as con:
         return {"items": [dict(row) for row in con.execute(TRACK_QUERY + " ORDER BY t.id")]}
 
 
 def track_values(data, con):
-    if not con.execute("SELECT 1 FROM products WHERE id=? AND active=1", (data.product_id,)).fetchone():
+    product = con.execute("SELECT id FROM products WHERE uid=? AND active=1", (str(data.product_id),)).fetchone()
+    if not product:
         raise HTTPException(400, "Выберите товар, который показывается в каталоге")
     audio = (UPLOADS / data.audio_url.removeprefix("/uploads/")).resolve()
     if not audio.is_relative_to(UPLOADS.resolve()) or not audio.is_file():
@@ -494,10 +505,10 @@ def track_values(data, con):
         validate_images([data.cover])
         if Path(data.cover).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
             raise HTTPException(400, "Обложка должна быть изображением")
-    return data.title, data.artist, data.audio_url, data.cover, data.product_id
+    return data.title, data.artist, data.audio_url, data.cover, product["id"]
 
 
-@app.post("/api/admin/tracks", status_code=201)
+@app.post("/api/admin/tracks", status_code=201, response_model=TrackResponse)
 def create_track(data: TrackInput, user=Depends(require_admin)):
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
@@ -506,27 +517,27 @@ def create_track(data: TrackInput, user=Depends(require_admin)):
         return dict(con.execute(TRACK_QUERY + " AND t.id=?", (row.lastrowid,)).fetchone())
 
 
-@app.put("/api/admin/tracks/{track_id}")
-def edit_track(track_id: int, data: TrackInput, user=Depends(require_admin)):
+@app.put("/api/admin/tracks/{track_id}", response_model=TrackResponse)
+def edit_track(track_id: UUID4, data: TrackInput, user=Depends(require_admin)):
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
         values = track_values(data, con)
         changed = con.execute("""UPDATE tracks SET title=?,artist=?,audio_url=?,cover=?,product_id=?,version=version+1
-            WHERE id=? AND active=1 AND version=?""", values + (track_id, data.version))
+            WHERE uid=? AND active=1 AND version=?""", values + (str(track_id), data.version))
         if not changed.rowcount:
             raise HTTPException(409, "Трек уже изменён или удалён. Обновите список и откройте его заново")
-        return dict(con.execute(TRACK_QUERY + " AND t.id=?", (track_id,)).fetchone())
+        return dict(con.execute(TRACK_QUERY + " AND t.uid=?", (str(track_id),)).fetchone())
 
 
-@app.delete("/api/admin/tracks/{track_id}")
-def remove_track(track_id: int, user=Depends(require_admin)):
+@app.delete("/api/admin/tracks/{track_id}", response_model=SuccessResponse)
+def remove_track(track_id: UUID4, user=Depends(require_admin)):
     with connect() as con:
-        if not con.execute("UPDATE tracks SET active=0,version=version+1 WHERE id=? AND active=1", (track_id,)).rowcount:
+        if not con.execute("UPDATE tracks SET active=0,version=version+1 WHERE uid=? AND active=1", (str(track_id),)).rowcount:
             raise HTTPException(404, "Трек не найден")
     return {"ok": True}
 
 
-@app.post("/api/admin/audio", status_code=201)
+@app.post("/api/admin/audio", status_code=201, response_model=AudioResponse)
 def upload_audio(file: UploadFile, user=Depends(require_admin)):
     raw = file.file.read(25 * 1024 * 1024 + 1)
     if len(raw) > 25 * 1024 * 1024:
@@ -539,29 +550,29 @@ def upload_audio(file: UploadFile, user=Depends(require_admin)):
     return {"audio_url": "/uploads/" + path.name}
 
 
-class ReviewModeration(BaseModel):
+class ReviewModeration(Input):
     approved: bool
 
 
-@app.get("/api/reviews")
+@app.get("/api/reviews", response_model=ReviewsResponse)
 def public_reviews():
     return list_reviews()
 
 
-@app.get("/api/admin/reviews")
+@app.get("/api/admin/reviews", response_model=ReviewsResponse)
 def admin_reviews(user=Depends(require_admin)):
     return list_reviews(admin=True)
 
 
-@app.post("/api/admin/reviews/sync")
+@app.post("/api/admin/reviews/sync", response_model=ReviewSyncResponse)
 def sync_telegram_reviews(request: Request, user=Depends(require_admin)):
     limit(request, "telegram-reviews", 10)
     return sync_reviews()
 
 
-@app.put("/api/admin/reviews/{review_id}")
-def change_review_visibility(review_id: int, data: ReviewModeration, user=Depends(require_admin)):
-    return moderate_review(review_id, data.approved)
+@app.put("/api/admin/reviews/{review_id}", response_model=SuccessResponse)
+def change_review_visibility(review_id: UUID4, data: ReviewModeration, user=Depends(require_admin)):
+    return moderate_review(str(review_id), data.approved)
 
 
 app.mount("/images", StaticFiles(directory=STATIC / "images"), name="images")

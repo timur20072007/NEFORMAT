@@ -78,7 +78,7 @@ ready.then(async started => {
         const data = new FormData(); data.append('files', image);
         cover = (await api('/api/admin/images', 'POST', data)).images[0]; fields.cover.value = ''; showCover();
       }
-      const data = { title: fields.title.value, artist: fields.artist.value, product_id: Number(fields.product_id.value), audio_url: audioUrl, cover, version: editing?.version || null };
+      const data = { title: fields.title.value, artist: fields.artist.value, product_id: fields.product_id.value, audio_url: audioUrl, cover, version: editing?.version || null };
       const result = await api(editing ? '/api/admin/tracks/' + editing.id : '/api/admin/tracks', editing ? 'PUT' : 'POST', data);
       notifyPlaylistChanged();
       editing = result; text('track-editor-title', 'Изменить: ' + result.title); text('track-audio-note', 'Аудио уже загружено. Новый файл выбирай только для замены.');

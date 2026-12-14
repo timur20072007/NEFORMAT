@@ -58,8 +58,8 @@ try {
         if ($urlMatches.Count) {
             $candidate = $urlMatches[$urlMatches.Count - 1].Groups[1].Value
             try {
-                $catalog = Invoke-RestMethod -Uri "$candidate/api/products" -Headers $headers -TimeoutSec 5
-                if ($catalog.PSObject.Properties.Name -contains 'items') {
+                $sessionStatus = Invoke-RestMethod -Uri "$candidate/api/me" -Headers $headers -TimeoutSec 5
+                if ($sessionStatus.PSObject.Properties.Name -contains 'user') {
                     $publicUrl = $candidate
                     break
                 }
